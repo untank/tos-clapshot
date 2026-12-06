@@ -1,7 +1,7 @@
 # Clapshot for TOS 7 · deb application
 
 TOS 7 deb application package for [Clapshot](https://github.com/elonen/clapshot)
-(package version `0.12.1+3`). App Center installs it as a native deb
+(package version `0.12.1+4`). App Center installs it as a native deb
 application; no DockerEngine is required.
 
 Clapshot is a web-based collaborative video review tool. Teams can upload
@@ -112,12 +112,13 @@ Upgrades and reinstalls keep the existing users and password.
 
 ## Validation
 
-- x86_64: TOS 7.1.0498-beta, App Center 1.1.0012. Validated with the final
-  `0.12.1+3` package: App Center manual install, fresh cold start, migrations,
-  HTTP 200 on `/api/health`, htwicket login, authenticated SPA, `/videos`
-  access control, WebSocket `101 Switching Protocols` with the organizer
-  welcome, upgrade from `0.12.1+2` to `+3` with probe/admin-password retention,
-  and clean=false uninstall/reinstall with the same data retention.
+- x86_64: validated with the final `0.12.1+4` package: App Center install,
+  cold start, migrations, HTTP 200 on `/api/health`, htwicket login,
+  authenticated SPA, `/videos` access control, WebSocket `101 Switching
+  Protocols` with the organizer welcome, upgrade from `0.12.1+3` to `+4` with
+  probe/admin-password retention, and clean=false uninstall/reinstall with the
+  same data retention. This version also updates the application icon for
+  better visibility on light and dark backgrounds.
 - aarch64: build and static validation only; no ARM hardware was available.
 
 ## Notes
