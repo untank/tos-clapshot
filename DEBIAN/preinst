@@ -1,0 +1,20 @@
+#!/bin/bash
+set -e
+
+APPID="@APPID@"
+SYSTEM_ID="@SYSTEM_ID@"
+APP_ROOT="/usr/local/${APPID}"
+
+systemctl stop "${SYSTEM_ID}.service" 2>/dev/null || true
+if [ -e "/etc/init.d/${APPID}" ]; then
+    "/etc/init.d/${APPID}" stop 2>/dev/null || true
+fi
+
+if [ -L "/etc/init.d/${APPID}" ]; then
+    rm -f "/etc/init.d/${APPID}"
+fi
+if [ -L "${APP_ROOT}" ] && [ -f "${APP_ROOT}/init.d/service" ]; then
+    rm -f "${APP_ROOT}/init.d/service"
+fi
+
+exit 0

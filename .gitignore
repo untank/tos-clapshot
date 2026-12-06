@@ -1,0 +1,6 @@
+dist/
+build/
+payload/x86_64/
+payload/aarch64/
+*.pyc
+__pycache__/

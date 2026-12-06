@@ -1,0 +1,69 @@
+#!/bin/bash
+set -e
+
+APPID="@APPID@"
+SYSTEM_ID="@SYSTEM_ID@"
+APP_USER="@USER@"
+APP_GROUP="@GROUP@"
+APP_ROOT="/usr/local/${APPID}"
+UNIT_SRC="${APP_ROOT}/init.d/${SYSTEM_ID}.service"
+UNIT_LINK="/lib/systemd/system/${SYSTEM_ID}.service"
+
+case "$1" in
+    configure)
+        systemctl stop "${SYSTEM_ID}.service" 2>/dev/null || true
+
+        mkdir -p "${APP_ROOT}/data" \
+                 "${APP_ROOT}/data/htwicket" \
+                 "${APP_ROOT}/data/htwicket/state" \
+                 "${APP_ROOT}/data/videos" \
+                 "${APP_ROOT}/data/thumbnails" \
+                 "${APP_ROOT}/data/incoming" \
+                 "${APP_ROOT}/logs" \
+                 "${APP_ROOT}/run" \
+                 "${APP_ROOT}/tmp/client_body" \
+                 "${APP_ROOT}/tmp/proxy" \
+                 "${APP_ROOT}/tmp/fastcgi" \
+                 "${APP_ROOT}/tmp/uwsgi" \
+                 "${APP_ROOT}/tmp/scgi"
+
+        if id -u "${APP_USER}" >/dev/null 2>&1; then
+            if [ -n "${APP_GROUP}" ] && getent group "${APP_GROUP}" >/dev/null 2>&1; then
+                chown -R "${APP_USER}:${APP_GROUP}" \
+                    "${APP_ROOT}/data" "${APP_ROOT}/logs" "${APP_ROOT}/run" "${APP_ROOT}/tmp" 2>/dev/null || true
+            else
+                chown -R "${APP_USER}" \
+                    "${APP_ROOT}/data" "${APP_ROOT}/logs" "${APP_ROOT}/run" "${APP_ROOT}/tmp" 2>/dev/null || true
+            fi
+        fi
+
+        rm -rf "${APP_ROOT}/webui"
+        if [ -f "${APP_ROOT}/webui.bz2" ]; then
+            mkdir -p "${APP_ROOT}/webui"
+            tar -xf "${APP_ROOT}/webui.bz2" -C "${APP_ROOT}/webui" 2>/dev/null || true
+        fi
+
+        if [ -L "/usr/www/${APPID}" ]; then
+            rm -f "/usr/www/${APPID}"
+        fi
+        if [ -L "/etc/init.d/${APPID}" ]; then
+            rm -f "/etc/init.d/${APPID}"
+        fi
+
+        if [ -f "${UNIT_SRC}" ]; then
+            ln -sfn "${UNIT_SRC}" "${UNIT_LINK}"
+        fi
+        systemctl daemon-reload 2>/dev/null || true
+
+        if id -u "${APP_USER}" >/dev/null 2>&1 && [ -d "${APP_ROOT}/webui" ]; then
+            systemctl start "${SYSTEM_ID}.service" 2>/dev/null || true
+        fi
+        ;;
+    abort-upgrade|abort-remove|abort-deconfigure)
+        ;;
+    *)
+        echo "postinst called with unknown argument: $1" >&2
+        ;;
+esac
+
+exit 0

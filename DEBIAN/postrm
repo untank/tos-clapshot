@@ -1,0 +1,59 @@
+#!/bin/bash
+set -e
+
+APPID="@APPID@"
+SYSTEM_ID="@SYSTEM_ID@"
+APP_ROOT="/usr/local/${APPID}"
+UNIT_LINK="/lib/systemd/system/${SYSTEM_ID}.service"
+
+case "$1" in
+    remove|purge)
+        systemctl stop "${SYSTEM_ID}.service" 2>/dev/null || true
+        systemctl disable "${SYSTEM_ID}.service" 2>/dev/null || true
+
+        rm -f "/etc/app.d/${SYSTEM_ID}" "/etc/sc.d/${SYSTEM_ID}" 2>/dev/null || true
+
+        if [ -L "${UNIT_LINK}" ]; then
+            case "$(readlink "${UNIT_LINK}")" in
+                *"/@apps/${APPID}/"*|"${APP_ROOT}/"*)
+                    rm -f "${UNIT_LINK}"
+                    ;;
+            esac
+        fi
+        for link in "/etc/systemd/system/${SYSTEM_ID}.service" \
+                    "/etc/systemd/system/multi-user.target.wants/${SYSTEM_ID}.service"; do
+            if [ -L "$link" ]; then
+                case "$(readlink "$link")" in
+                    *"/@apps/${APPID}/"*|"${APP_ROOT}/"*)
+                        rm -f "$link"
+                        ;;
+                esac
+            fi
+        done
+
+        if [ -L "/etc/init.d/${APPID}" ]; then
+            rm -f "/etc/init.d/${APPID}"
+        fi
+        if [ -L "/usr/www/${APPID}" ]; then
+            rm -f "/usr/www/${APPID}"
+        fi
+
+        if [ "$1" = "purge" ]; then
+            if [ -d "${APP_ROOT}/data" ] && [ ! -L "${APP_ROOT}/data" ]; then
+                rm -rf "${APP_ROOT}/data"
+            fi
+            if [ -d "${APP_ROOT}/logs" ] && [ ! -L "${APP_ROOT}/logs" ]; then
+                rm -rf "${APP_ROOT}/logs"
+            fi
+        fi
+
+        systemctl daemon-reload 2>/dev/null || true
+        ;;
+    upgrade|failed-upgrade)
+        ;;
+    *)
+        echo "postrm called with unknown argument: $1" >&2
+        ;;
+esac
+
+exit 0

@@ -1,0 +1,36 @@
+[Unit]
+Description=Clapshot collaborative video review server
+After=network.target
+StartLimitBurst=5
+StartLimitIntervalSec=60
+
+[Service]
+Type=simple
+User=clapshot
+Group=clapshot
+WorkingDirectory=/usr/local/clapshot
+ExecStartPre=+/bin/mkdir -p /usr/local/clapshot/data /usr/local/clapshot/data/htwicket /usr/local/clapshot/data/htwicket/state /usr/local/clapshot/data/videos /usr/local/clapshot/data/thumbnails /usr/local/clapshot/data/incoming /usr/local/clapshot/logs /usr/local/clapshot/run /usr/local/clapshot/tmp/client_body /usr/local/clapshot/tmp/proxy /usr/local/clapshot/tmp/fastcgi /usr/local/clapshot/tmp/uwsgi /usr/local/clapshot/tmp/scgi
+ExecStartPre=+/bin/chown -R clapshot:clapshot /usr/local/clapshot/data /usr/local/clapshot/logs /usr/local/clapshot/run /usr/local/clapshot/tmp
+ExecStart=/bin/bash /usr/local/clapshot/start.sh
+Environment=HOME=/usr/local/clapshot
+TimeoutStartSec=60
+TimeoutStopSec=20
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictSUIDSGID=true
+RemoveIPC=true
+SystemCallArchitectures=native
+ReadWritePaths=/usr/local/clapshot/data /usr/local/clapshot/logs /usr/local/clapshot/run /usr/local/clapshot/tmp
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
