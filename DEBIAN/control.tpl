@@ -4,7 +4,7 @@ Architecture: @ARCH@
 Section: utils
 Priority: optional
 Maintainer: Lesmor <untank@users.noreply.github.com>
-Depends: systemd, ffmpeg, mediainfo, python3 (>= 3.10), libsqlite3-0, jq, logrotate, psmisc, nginx
+Depends: systemd, ffmpeg, python3 (>= 3.10), libsqlite3-0, jq, logrotate, psmisc, nginx
 Description: Clapshot collaborative video review server for TOS 7
  Clapshot is a web-based collaborative video review tool with
  frame-accurate comments, folders, uploads and ffmpeg transcoding.

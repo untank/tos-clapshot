@@ -59,6 +59,9 @@ case "$APPID" in tos*) die "config.ini: id must not start with 'tos'" ;; esac
 
 [ -f "$APP_DIR/$APPID.lang" ] || die "missing app/$APPID.lang"
 [ -f "$APP_DIR/init.d/$SYSTEM_ID.service" ] || die "missing app/init.d/$SYSTEM_ID.service"
+case "$VERSION" in
+    *+*) die "config.ini version must not contain '+': $VERSION" ;;
+esac
 [ -f "$APP_DIR/${ICON#/}" ] || die "missing app/${ICON#/}"
 [ -f "$PAYLOAD_DIR/common/start.sh" ] || die "missing payload/common/start.sh"
 [ -f "$PAYLOAD_DIR/common/etc/nginx.conf" ] || die "missing payload/common/etc/nginx.conf"
@@ -84,9 +87,22 @@ mkdir -p "$DEST/images/icons" "$DEST/init.d"
 cp -f "$APP_DIR/${ICON#/}" "$DEST/${ICON#/}"
 cp -f "$APP_DIR/init.d/$SYSTEM_ID.service" "$DEST/init.d/$SYSTEM_ID.service"
 
+# License texts and third-party notices (review finding M5).
+mkdir -p "$DEST/licenses"
+cp -f LICENSE LICENSE.htwicket.Apache-2.0 LICENSE.htwicket.MIT LICENSE.organizer \
+      THIRD-PARTY-NOTICES.md "$DEST/licenses/"
+cp -f "$PAYLOAD_DIR/$PLATFORM/mediainfo/licenses/"*.copyright "$DEST/licenses/"
+
+# MediaInfo is bundled so the package does not depend on the system package
+# (review finding B1). The wrapper in bin/ sets LD_LIBRARY_PATH for the
+# bundled shared libraries.
+[ -d "$PAYLOAD_DIR/$PLATFORM/mediainfo" ] || die "missing payload/$PLATFORM/mediainfo"
+[ -x "$PAYLOAD_DIR/$PLATFORM/bin/mediainfo" ] || die "missing payload/$PLATFORM/bin/mediainfo wrapper"
+cp -a "$PAYLOAD_DIR/$PLATFORM/mediainfo" "$DEST/mediainfo"
+
 # Pack the SPA for postinst extraction (TOS deb app convention).
 [ -d "$DEST/webui" ] || die "missing staged webui directory"
-tar -cJf "$DEST/webui.bz2" -C "$DEST/webui" .
+tar -cJf "$DEST/webui.tar.xz" -C "$DEST/webui" .
 rm -rf "$DEST/webui"
 
 # Remove Python bytecode caches and normalize executable bits.
@@ -94,6 +110,7 @@ find "$DEST" -type d -name '__pycache__' -prune -exec rm -rf {} + 2>/dev/null ||
 find "$DEST" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete 2>/dev/null || true
 chmod 755 "$DEST/start.sh" "$DEST/bin/run-with-conf.sh" \
           "$DEST/bin/clapshot-server" "$DEST/bin/htwicket" \
+          "$DEST/bin/mediainfo" "$DEST/mediainfo/bin/mediainfo" \
           "$DEST/organizer/bin/clapshot-organizer-basic-folders"
 chmod 755 "$DEST/server/scripts/clapshot-transcode" \
           "$DEST/server/scripts/clapshot-thumbnail" \
@@ -129,6 +146,17 @@ for script in preinst postinst prerm postrm; do
     chmod 755 "$STAGING/DEBIAN/$script"
 done
 
+# Debian control metadata: Installed-Size and md5sums (review finding L5).
+if ! grep -q '^Installed-Size:' "$STAGING/DEBIAN/control"; then
+    INSTALLED_SIZE="$(du -sk "$STAGING" | awk '{print $1}')"
+    printf 'Installed-Size: %s\n' "$INSTALLED_SIZE" >> "$STAGING/DEBIAN/control"
+fi
+(
+    cd "$STAGING"
+    find . -type f ! -path './DEBIAN/*' -printf '%P\0' \
+        | sort -z | xargs -0 -r md5sum > DEBIAN/md5sums
+)
+
 # Reject CRLF/BOM in machine-read text files.
 while IFS= read -r -d '' f; do
     case "$f" in
@@ -146,8 +174,11 @@ done < <(find "$STAGING" -type f -print0)
 [ -f "$DEST/$APPID.lang" ] || die "missing $DEST/$APPID.lang"
 [ -f "$DEST/${ICON#/}" ] || die "missing $DEST/${ICON#/}"
 [ -f "$DEST/init.d/$SYSTEM_ID.service" ] || die "missing unit"
-[ -f "$DEST/webui.bz2" ] || die "missing webui.bz2"
+[ -f "$DEST/webui.tar.xz" ] || die "missing webui.tar.xz"
 [ -f "$DEST/organizer/pyvenv.cfg" ] || die "missing organizer pyvenv.cfg"
+[ -x "$DEST/bin/mediainfo" ] || die "missing bundled mediainfo wrapper"
+[ -x "$DEST/mediainfo/bin/mediainfo" ] || die "missing bundled mediainfo binary"
+[ -f "$DEST/licenses/THIRD-PARTY-NOTICES.md" ] || die "missing third-party notices"
 
 OUTPUT="$DIST_DIR/${APPID}_${PLATFORM}.deb"
 dpkg-deb --build --root-owner-group "$STAGING" "$OUTPUT" >/dev/null

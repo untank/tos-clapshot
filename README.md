@@ -1,7 +1,7 @@
 # Clapshot for TOS 7 · deb application
 
 TOS 7 deb application package for [Clapshot](https://github.com/elonen/clapshot)
-(package version `0.12.1+4`). App Center installs it as a native deb
+(package version `0.12.1.5`). App Center installs it as a native deb
 application; no DockerEngine is required.
 
 Clapshot is a web-based collaborative video review tool. Teams can upload
@@ -39,11 +39,13 @@ clapshot_<arch>.deb
     ├── config.ini, clapshot.lang, images/icons/clapshot.svg
     ├── init.d/clapshot.service
     ├── start.sh
-    ├── bin/{clapshot-server,htwicket,run-with-conf.sh}
+    ├── bin/{clapshot-server,htwicket,mediainfo,run-with-conf.sh}
     ├── organizer/                    (Python 3.10 venv)
+    ├── mediainfo/                    (bundled MediaInfo runtime and libraries)
+    ├── licenses/                     (license texts and third-party notices)
     ├── server/scripts/               (transcode/thumbnail scripts)
     ├── etc/{nginx.conf,htwicket.toml}
-    └── webui.bz2                     (client SPA, extracted on install)
+    └── webui.tar.xz                  (client SPA, extracted on install)
 ```
 
 - `application_type`: `deb`
@@ -56,8 +58,10 @@ clapshot_<arch>.deb
 ## Requirements
 
 - TOS 7.1, x86_64 (`amd64`) or aarch64 (`arm64`)
-- `ffmpeg`, `mediainfo`, `python3 (>= 3.10)`, `libsqlite3-0`, `jq`,
-  `logrotate`, `psmisc`, `nginx` (declared as deb dependencies)
+- `ffmpeg`, `python3 (>= 3.10)`, `libsqlite3-0`, `jq`, `logrotate`, `psmisc`,
+  `nginx` (declared as deb dependencies)
+- MediaInfo 22.03 and its runtime libraries are bundled in the package; the
+  system `mediainfo` package is not required
 - Host port `18100` free
 
 ## Build
@@ -74,8 +78,9 @@ stored in git. Fetch them first:
 ```
 
 `prepare-payload.sh` downloads the upstream Clapshot/htwicket debs and the
-matching organizer venv tarball from this repository's Release, then extracts
-them into `payload/`. `build_deb.sh` runs `validate_deb.sh` and writes
+matching organizer venv tarball from this repository's Release, applies the
+organizer concurrency fixes, and fetches the pinned MediaInfo runtime via
+`prepare-mediainfo.sh`. `build_deb.sh` runs `validate_deb.sh` and writes
 `dist/clapshot_<arch>.deb`.
 
 ## Install and first start
@@ -86,8 +91,8 @@ dependencies are already present). The first start:
 1. Creates `/Volume1/@apps/clapshot/data` and its subdirectories.
 2. Creates the htwicket `admin` user with a random password.
 3. Writes the password to
-   `/Volume1/@apps/clapshot/data/htwicket/initial_admin_password` and prints it
-   once to the service log.
+   `/Volume1/@apps/clapshot/data/htwicket/initial_admin_password` with `0600`
+   permissions. It is not written to the system journal or service log.
 4. Runs the SQLite migrations and starts nginx, clapshot-server and htwicket.
 
 Open `http://<NAS>:18100`, sign in at `/htwicket/login` as `admin`, and change
@@ -100,25 +105,32 @@ Upgrades and reinstalls keep the existing users and password.
 
 - `clapshot.service` is `Type=simple` and runs `start.sh`, which supervises
   htwicket, nginx and clapshot-server. If the stack exits early, it retries up
-  to three times; the unit also uses `Restart=always`.
+  to three times. The unit does not set `Restart=`; the TOS App Center owns the
+  restart policy.
 - `ProtectSystem=full` is used deliberately. `ProtectSystem=strict` blocks an
   SQLite table-rebuild migration that needs a writable temporary location on
   TOS, causing the first start to fail.
-- The server binds only `127.0.0.1:8095`; only nginx listens on `18100`.
-- htwicket cookies are configured for plain HTTP (`insecure_cookies = true`).
-  Put a TLS-terminating reverse proxy in front before exposing the UI online.
+- The server binds only `127.0.0.1:8095`. nginx listens on loopback and on the
+  detected LAN address (`18100`), not on `0.0.0.0`.
+- The service runs with `UMask=0077`. Application data, logs and runtime
+  directories are `0700`; the SQLite database and logs are `0600`.
+- htwicket cookies are `HttpOnly` and `SameSite=Lax`. They are configured for
+  plain HTTP (`insecure_cookies = true`). Put a TLS-terminating reverse proxy in
+  front and set `insecure_cookies = false` before exposing the UI beyond the
+  LAN.
+- nginx adds CSP, `X-Content-Type-Options`, `X-Frame-Options` and
+  `Referrer-Policy` headers.
 - Back up `/Volume1/@apps/clapshot/data` to back up the database, videos and
   htwicket users.
 
 ## Validation
 
-- x86_64: validated with the final `0.12.1+4` package: App Center install,
-  cold start, migrations, HTTP 200 on `/api/health`, htwicket login,
-  authenticated SPA, `/videos` access control, WebSocket `101 Switching
-  Protocols` with the organizer welcome, upgrade from `0.12.1+3` to `+4` with
-  probe/admin-password retention, and clean=false uninstall/reinstall with the
-  same data retention. This version also updates the application icon for
-  better visibility on light and dark backgrounds.
+- x86_64: the exact final `0.12.1.5` package is validated on a TOS 7 device
+  through App Center before release: install/upgrade, cold start, migrations,
+  upload and ingest (no `database is locked`), HTTP 200 on `/api/health`,
+  htwicket login, SPA, `/videos` access control, stop/start, clean=false
+  uninstall/reinstall with data retention, and purge cleanup. The result is
+  recorded in `RELEASE-NOTES-0.12.1-5.md`.
 - aarch64: build and static validation only; no ARM hardware was available.
 
 ## Notes
@@ -138,6 +150,9 @@ Upgrades and reinstalls keep the existing users and password.
 - basic_folders organizer: **MIT**. Full text in `LICENSE.organizer`.
 - htwicket: **MIT OR Apache-2.0**. Full texts in `LICENSE.htwicket.MIT` and
   `LICENSE.htwicket.Apache-2.0`.
+- Bundled MediaInfo runtime: MediaInfo/libmediainfo **BSD-2-Clause**,
+  ZenLib/tinyxml2 **Zlib**, libmms **LGPL-2+**. See
+  `THIRD-PARTY-NOTICES.md` and the `licenses/` directory in the package.
 
 This repository distributes the TOS integration files (deb metadata, unit,
 start supervisor, nginx/htwicket templates) and the upstream payload. The

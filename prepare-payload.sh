@@ -17,7 +17,7 @@ CLAPSHOT_TAG="${CLAPSHOT_TAG:-v0.12.1}"
 CLAPSHOT_BASE="https://github.com/elonen/clapshot/releases/download/${CLAPSHOT_TAG}"
 HTWICKET_TAG="${HTWICKET_TAG:-v0.1.3}"
 HTWICKET_BASE="https://github.com/elonen/htwicket/releases/download/${HTWICKET_TAG}"
-RELEASE_TAG="${RELEASE_TAG:-v0.12.1-3}"
+RELEASE_TAG="${RELEASE_TAG:-v0.12.1-5}"
 ORGANIZER_URL="https://github.com/untank/tos-clapshot/releases/download/${RELEASE_TAG}/clapshot-organizer-py310-${PLATFORM}.tar.gz"
 
 for c in curl dpkg-deb tar; do
@@ -65,6 +65,12 @@ tar -xzf "$TMP/organizer.tar.gz" -C "$TMP"
 [ -d "$TMP/venv" ] || { echo "organizer archive does not contain venv/" >&2; exit 1; }
 mv "$TMP/venv" "payload/${PLATFORM}/organizer"
 
+# Apply the SQLite concurrency and error-formatting fixes to the organizer's
+# installed clapshot_grpc package. These are kept as files so the patch is
+# reproducible when the organizer venv is rebuilt.
+cp -f patches/clapshot_grpc/connect.py patches/clapshot_grpc/errors.py \
+    "payload/${PLATFORM}/organizer/lib/python3.10/site-packages/clapshot_grpc/"
+
 chmod 755 "payload/${PLATFORM}/bin/clapshot-server" \
           "payload/${PLATFORM}/bin/htwicket" \
           "payload/${PLATFORM}/organizer/bin/clapshot-organizer-basic-folders" \
@@ -72,6 +78,10 @@ chmod 755 "payload/${PLATFORM}/bin/clapshot-server" \
           payload/common/server/scripts/clapshot-transcode \
           payload/common/server/scripts/clapshot-thumbnail \
           payload/common/server/scripts/clapshot-transcode-decision 2>/dev/null || true
+
+if [ ! -x "payload/${PLATFORM}/bin/mediainfo" ]; then
+    "$PWD/prepare-mediainfo.sh" "$PLATFORM"
+fi
 
 echo ">>> Payload ready for ${PLATFORM}"
 echo "    ./build_deb.sh ${PLATFORM}"

@@ -20,8 +20,12 @@ echo "== control =="
 grep -q '^Package: clapshot$' "$CTRL" || fail "control Package"
 grep -q '^Architecture: amd64$\|^Architecture: arm64$' "$CTRL" || fail "control Architecture"
 grep -q '^Depends:.*ffmpeg' "$CTRL" || fail "control Depends ffmpeg"
-grep -q '^Depends:.*mediainfo' "$CTRL" || fail "control Depends mediainfo"
+if grep -q '^Depends:.*mediainfo' "$CTRL"; then
+    fail "control must not depend on system mediainfo (bundled instead)"
+fi
 grep -q '^Depends:.*nginx' "$CTRL" || fail "control Depends nginx"
+grep -q '^Installed-Size:' "$CTRL" || fail "control Installed-Size"
+[ -s "$TMP/control/md5sums" ] || fail "missing md5sums"
 ok "control fields"
 
 echo "== required files =="
@@ -31,7 +35,9 @@ for f in config.ini clapshot.lang images/icons/clapshot.svg \
          organizer/bin/clapshot-organizer-basic-folders \
          server/scripts/clapshot-transcode server/scripts/clapshot-thumbnail \
          server/scripts/clapshot-transcode-decision \
-         etc/nginx.conf etc/htwicket.toml webui.bz2; do
+         etc/nginx.conf etc/htwicket.toml webui.tar.xz \
+         bin/mediainfo mediainfo/bin/mediainfo \
+         licenses/THIRD-PARTY-NOTICES.md; do
     [ -e "$ROOT/$f" ] || fail "missing $f"
 done
 ok "payload files"
@@ -41,7 +47,8 @@ python3 - "$ROOT/config.ini" <<'PY'
 import json, sys
 c = json.load(open(sys.argv[1], encoding='utf-8'))
 assert c['id'] == 'clapshot', c['id']
-assert c['version'].startswith('0.12.1+'), c['version']
+assert '+' not in c['version'], c['version']
+assert c['version'].startswith('0.12.1.'), c['version']
 assert c['application_type'] == 'deb', c['application_type']
 assert c['system_id'] == 'clapshot', c['system_id']
 assert c['package'] == 'clapshot', c['package']
@@ -128,10 +135,10 @@ BYTECODE="$(find "$ROOT" \( -type d -name '__pycache__' \) -o \( -type f -name '
 ok "no __pycache__/*.pyc"
 
 echo "== webui =="
-tar -tf "$ROOT/webui.bz2" > "$TMP/webui.list"
+tar -tJf "$ROOT/webui.tar.xz" > "$TMP/webui.list"
 grep -qx './index.html' "$TMP/webui.list" || fail "webui index.html missing"
 grep -q '^\./assets/' "$TMP/webui.list" || fail "webui assets missing"
-ok "webui.bz2"
+ok "webui.tar.xz"
 
 echo "== unit =="
 grep -q '^User=clapshot$' "$ROOT/init.d/clapshot.service" || fail "unit User"

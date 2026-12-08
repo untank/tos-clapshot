@@ -1,5 +1,6 @@
 #!/bin/bash
 set -u
+umask 077
 
 APP_ROOT=/usr/local/clapshot
 DATA_DIR="$APP_ROOT/data"
@@ -16,6 +17,11 @@ mkdir -p "$DATA_DIR" "$HTW_DATA" "$HTW_DATA/state" \
          "$APP_ROOT/logs" "$APP_ROOT/run" \
          "$APP_ROOT/tmp/client_body" "$APP_ROOT/tmp/proxy" \
          "$APP_ROOT/tmp/fastcgi" "$APP_ROOT/tmp/uwsgi" "$APP_ROOT/tmp/scgi" 2>/dev/null || true
+chmod 700 "$DATA_DIR" "$HTW_DATA" "$HTW_DATA/state" "$DATA_DIR/videos" \
+          "$DATA_DIR/thumbnails" "$DATA_DIR/incoming" "$APP_ROOT/logs" \
+          "$APP_ROOT/run" "$APP_ROOT/tmp" 2>/dev/null || true
+find "$DATA_DIR" -maxdepth 1 -type f -name '*.sqlite*' -exec chmod 600 {} + 2>/dev/null || true
+find "$APP_ROOT/logs" -type f -exec chmod 600 {} + 2>/dev/null || true
 
 IP=$(ip route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit }}')
 if [ -z "${IP:-}" ]; then
@@ -52,15 +58,16 @@ if [ ! -s "$HTW_DATA/.htpasswd" ]; then
     if [ -x "$APP_ROOT/bin/htwicket" ]; then
         OUT=$("$APP_ROOT/bin/htwicket" --config "$APP_ROOT/etc/htwicket.toml" \
               user add admin --if-missing --random 2>&1) || true
-        printf '%s\n' "$OUT" | while IFS= read -r line; do log "htwicket: $line"; done
         ADMIN_PW=$(printf '%s\n' "$OUT" | sed -n 's/^generated password: *//p' | head -n 1)
         if [ -n "$ADMIN_PW" ]; then
             printf '%s\n' "$ADMIN_PW" > "$HTW_DATA/initial_admin_password"
             chmod 600 "$HTW_DATA/initial_admin_password" 2>/dev/null || true
             log "initial admin user 'admin' created"
-            log "initial admin password: $ADMIN_PW"
-            log "password is also stored in $HTW_DATA/initial_admin_password"
+            log "initial admin password stored in $HTW_DATA/initial_admin_password (0600); not written to the journal"
+        else
+            log "initial admin user 'admin' already exists or no password was generated"
         fi
+        unset OUT ADMIN_PW
     fi
 fi
 
@@ -82,10 +89,23 @@ if [ ! -x /usr/sbin/nginx ]; then
     log "nginx binary not found at /usr/sbin/nginx"
     exit 1
 fi
-if ! /usr/sbin/nginx -t -c "$APP_ROOT/etc/nginx.conf" 2>>"$APP_ROOT/logs/nginx-error.log"; then
+
+# Listen on loopback (health checks) and the detected LAN address only. Do not
+# bind 0.0.0.0: the platform opens the UI through the NAS LAN address.
+NGINX_CONF="$APP_ROOT/run/nginx.conf"
+if [ "$IP" = "127.0.0.1" ]; then
+    EXTRA_LISTEN=""
+else
+    EXTRA_LISTEN="listen ${IP}:18100;"
+fi
+sed "s|@EXTRA_LISTEN@|${EXTRA_LISTEN}|" "$APP_ROOT/etc/nginx.conf" > "$NGINX_CONF"
+chmod 600 "$NGINX_CONF" 2>/dev/null || true
+
+if ! /usr/sbin/nginx -t -c "$NGINX_CONF" 2>>"$APP_ROOT/logs/nginx-error.log"; then
     log "nginx configuration test failed"
     exit 1
 fi
+log "Web UI listening on http://${IP}:18100 (loopback health check on 127.0.0.1)"
 
 HTW_PID=""
 NGX_PID=""
@@ -114,7 +134,7 @@ while [ "$attempt" -le 3 ]; do
         sleep 0.2
     done
 
-    /usr/sbin/nginx -c "$APP_ROOT/etc/nginx.conf" -g 'daemon off;' >>"$APP_ROOT/logs/nginx.log" 2>&1 &
+    /usr/sbin/nginx -c "$NGINX_CONF" -g 'daemon off;' >>"$APP_ROOT/logs/nginx.log" 2>&1 &
     NGX_PID=$!
 
     bash "$APP_ROOT/bin/run-with-conf.sh" "$APP_ROOT/run/clapshot-server.conf" >>"$APP_ROOT/logs/server.log" 2>&1 &

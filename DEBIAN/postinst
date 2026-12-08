@@ -11,6 +11,7 @@ UNIT_LINK="/lib/systemd/system/${SYSTEM_ID}.service"
 
 case "$1" in
     configure)
+        umask 077
         systemctl stop "${SYSTEM_ID}.service" 2>/dev/null || true
 
         mkdir -p "${APP_ROOT}/data" \
@@ -26,6 +27,10 @@ case "$1" in
                  "${APP_ROOT}/tmp/fastcgi" \
                  "${APP_ROOT}/tmp/uwsgi" \
                  "${APP_ROOT}/tmp/scgi"
+        chmod 700 "${APP_ROOT}/data" "${APP_ROOT}/data/htwicket" \
+                  "${APP_ROOT}/data/htwicket/state" "${APP_ROOT}/data/videos" \
+                  "${APP_ROOT}/data/thumbnails" "${APP_ROOT}/data/incoming" \
+                  "${APP_ROOT}/logs" "${APP_ROOT}/run" "${APP_ROOT}/tmp" 2>/dev/null || true
 
         if id -u "${APP_USER}" >/dev/null 2>&1; then
             if [ -n "${APP_GROUP}" ] && getent group "${APP_GROUP}" >/dev/null 2>&1; then
@@ -38,9 +43,17 @@ case "$1" in
         fi
 
         rm -rf "${APP_ROOT}/webui"
-        if [ -f "${APP_ROOT}/webui.bz2" ]; then
-            mkdir -p "${APP_ROOT}/webui"
-            tar -xf "${APP_ROOT}/webui.bz2" -C "${APP_ROOT}/webui" 2>/dev/null || true
+        mkdir -p "${APP_ROOT}/webui"
+        if [ -f "${APP_ROOT}/webui.tar.xz" ]; then
+            tar -xJf "${APP_ROOT}/webui.tar.xz" --no-same-owner -C "${APP_ROOT}/webui" 2>/dev/null || true
+        elif [ -f "${APP_ROOT}/webui.bz2" ]; then
+            # Older packages used an XZ-compressed archive with a misleading
+            # .bz2 suffix. Keep the fallback so upgrades still refresh the UI.
+            tar -xf "${APP_ROOT}/webui.bz2" --no-same-owner -C "${APP_ROOT}/webui" 2>/dev/null || true
+        fi
+        chmod 755 "${APP_ROOT}/webui" 2>/dev/null || true
+        if id -u "${APP_USER}" >/dev/null 2>&1; then
+            chown -R "${APP_USER}:${APP_GROUP}" "${APP_ROOT}/webui" 2>/dev/null || true
         fi
 
         if [ -L "/usr/www/${APPID}" ]; then
@@ -55,6 +68,8 @@ case "$1" in
         fi
         systemctl daemon-reload 2>/dev/null || true
 
+        # Do not call systemctl enable. The TOS App Center owns start/stop and
+        # boot autostart on 7.1; enabling the unit here would fight the platform.
         if id -u "${APP_USER}" >/dev/null 2>&1 && [ -d "${APP_ROOT}/webui" ]; then
             systemctl start "${SYSTEM_ID}.service" 2>/dev/null || true
         fi

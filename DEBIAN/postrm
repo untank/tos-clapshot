@@ -39,12 +39,12 @@ case "$1" in
         fi
 
         if [ "$1" = "purge" ]; then
-            if [ -d "${APP_ROOT}/data" ] && [ ! -L "${APP_ROOT}/data" ]; then
-                rm -rf "${APP_ROOT}/data"
-            fi
-            if [ -d "${APP_ROOT}/logs" ] && [ ! -L "${APP_ROOT}/logs" ]; then
-                rm -rf "${APP_ROOT}/logs"
-            fi
+            for d in data logs run tmp webui; do
+                if [ -d "${APP_ROOT}/${d}" ] && [ ! -L "${APP_ROOT}/${d}" ]; then
+                    rm -rf "${APP_ROOT:?}/${d}"
+                fi
+            done
+            rm -f "${APP_ROOT}/webui.tar.xz" "${APP_ROOT}/webui.bz2"
         fi
 
         systemctl daemon-reload 2>/dev/null || true
