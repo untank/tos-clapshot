@@ -105,8 +105,10 @@ Upgrades and reinstalls keep the existing users and password.
 
 - `clapshot.service` is `Type=simple` and runs `start.sh`, which supervises
   htwicket, nginx and clapshot-server. If the stack exits early, it retries up
-  to three times. The unit does not set `Restart=`; the TOS App Center owns the
-  restart policy.
+  to three times. The unit does not set `Restart=`; the TOS application manager
+  owns the restart policy.
+- `postinst` does not call `systemctl enable`; the TOS application manager owns
+  start/stop and boot autostart on TOS 7.1.
 - `ProtectSystem=full` is used deliberately. `ProtectSystem=strict` blocks an
   SQLite table-rebuild migration that needs a writable temporary location on
   TOS, causing the first start to fail.
