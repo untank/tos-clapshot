@@ -44,12 +44,8 @@ case "$1" in
 
         rm -rf "${APP_ROOT}/webui"
         mkdir -p "${APP_ROOT}/webui"
-        if [ -f "${APP_ROOT}/webui.tar.xz" ]; then
-            tar -xJf "${APP_ROOT}/webui.tar.xz" --no-same-owner -C "${APP_ROOT}/webui" 2>/dev/null || true
-        elif [ -f "${APP_ROOT}/webui.bz2" ]; then
-            # Older packages used an XZ-compressed archive with a misleading
-            # .bz2 suffix. Keep the fallback so upgrades still refresh the UI.
-            tar -xf "${APP_ROOT}/webui.bz2" --no-same-owner -C "${APP_ROOT}/webui" 2>/dev/null || true
+        if [ -f "${APP_ROOT}/webui.bz2" ]; then
+            tar -xjf "${APP_ROOT}/webui.bz2" --no-same-owner -C "${APP_ROOT}/webui" 2>/dev/null || true
         fi
         chmod 755 "${APP_ROOT}/webui" 2>/dev/null || true
         if id -u "${APP_USER}" >/dev/null 2>&1; then

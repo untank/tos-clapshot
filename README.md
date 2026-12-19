@@ -1,7 +1,7 @@
 # Clapshot for TOS 7 · deb application
 
 TOS 7 deb application package for [Clapshot](https://github.com/elonen/clapshot)
-(package version `0.12.1.5`). App Center installs it as a native deb
+(package version `0.12.1.6`). App Center installs it as a native deb
 application; no DockerEngine is required.
 
 Clapshot is a web-based collaborative video review tool. Teams can upload
@@ -45,7 +45,7 @@ clapshot_<arch>.deb
     ├── licenses/                     (license texts and third-party notices)
     ├── server/scripts/               (transcode/thumbnail scripts)
     ├── etc/{nginx.conf,htwicket.toml}
-    └── webui.tar.xz                  (client SPA, extracted on install)
+    └── webui.bz2                     (client SPA, extracted on install)
 ```
 
 - `application_type`: `deb`
@@ -125,14 +125,19 @@ Upgrades and reinstalls keep the existing users and password.
 - Back up `/Volume1/@apps/clapshot/data` to back up the database, videos and
   htwicket users.
 
+## Privacy
+
+See [PRIVACY.md](PRIVACY.md) for data storage, retention, user rights, security
+measures, third-party services and the deletion channel.
+
 ## Validation
 
-- x86_64: the exact final `0.12.1.5` package is validated on a TOS 7 device
+- x86_64: the exact final `0.12.1.6` package is validated on a TOS 7 device
   through App Center before release: install/upgrade, cold start, migrations,
   upload and ingest (no `database is locked`), HTTP 200 on `/api/health`,
-  htwicket login, SPA, `/videos` access control, stop/start, clean=false
-  uninstall/reinstall with data retention, and purge cleanup. The result is
-  recorded in `RELEASE-NOTES-0.12.1-5.md`.
+  htwicket login, SPA from `webui.bz2`, `/videos` access control, stop/start,
+  clean=false uninstall/reinstall with data retention, and purge cleanup. The
+  result is recorded in `RELEASE-NOTES-0.12.1-6.md`.
 - aarch64: build and static validation only; no ARM hardware was available.
 
 ## Notes

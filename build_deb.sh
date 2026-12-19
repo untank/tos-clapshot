@@ -100,9 +100,16 @@ cp -f "$PAYLOAD_DIR/$PLATFORM/mediainfo/licenses/"*.copyright "$DEST/licenses/"
 [ -x "$PAYLOAD_DIR/$PLATFORM/bin/mediainfo" ] || die "missing payload/$PLATFORM/bin/mediainfo wrapper"
 cp -a "$PAYLOAD_DIR/$PLATFORM/mediainfo" "$DEST/mediainfo"
 
-# Pack the SPA for postinst extraction (TOS deb app convention).
+# Pack the SPA under the fixed TOS WebUI bundle name (bzip2 tar) for postinst extraction.
 [ -d "$DEST/webui" ] || die "missing staged webui directory"
-tar -cJf "$DEST/webui.tar.xz" -C "$DEST/webui" .
+[ -f "$DEST/webui/index.html" ] || die "missing staged webui/index.html"
+python3 - "$DEST/webui" "$DEST/webui.bz2" <<'PY'
+import os, sys, tarfile
+src, dst = sys.argv[1], sys.argv[2]
+with tarfile.open(dst, "w:bz2") as tf:
+    for name in sorted(os.listdir(src)):
+        tf.add(os.path.join(src, name), arcname=name)
+PY
 rm -rf "$DEST/webui"
 
 # Remove Python bytecode caches and normalize executable bits.
@@ -174,7 +181,14 @@ done < <(find "$STAGING" -type f -print0)
 [ -f "$DEST/$APPID.lang" ] || die "missing $DEST/$APPID.lang"
 [ -f "$DEST/${ICON#/}" ] || die "missing $DEST/${ICON#/}"
 [ -f "$DEST/init.d/$SYSTEM_ID.service" ] || die "missing unit"
-[ -f "$DEST/webui.tar.xz" ] || die "missing webui.tar.xz"
+[ -f "$DEST/webui.bz2" ] || die "missing webui.bz2"
+python3 - "$DEST/webui.bz2" <<'PY'
+import sys, tarfile
+with tarfile.open(sys.argv[1], "r:bz2") as tf:
+    names = tf.getnames()
+if "index.html" not in names:
+    raise SystemExit("webui.bz2 missing index.html")
+PY
 [ -f "$DEST/organizer/pyvenv.cfg" ] || die "missing organizer pyvenv.cfg"
 [ -x "$DEST/bin/mediainfo" ] || die "missing bundled mediainfo wrapper"
 [ -x "$DEST/mediainfo/bin/mediainfo" ] || die "missing bundled mediainfo binary"

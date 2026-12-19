@@ -35,7 +35,7 @@ for f in config.ini clapshot.lang images/icons/clapshot.svg \
          organizer/bin/clapshot-organizer-basic-folders \
          server/scripts/clapshot-transcode server/scripts/clapshot-thumbnail \
          server/scripts/clapshot-transcode-decision \
-         etc/nginx.conf etc/htwicket.toml webui.tar.xz \
+         etc/nginx.conf etc/htwicket.toml webui.bz2 \
          bin/mediainfo mediainfo/bin/mediainfo \
          licenses/THIRD-PARTY-NOTICES.md; do
     [ -e "$ROOT/$f" ] || fail "missing $f"
@@ -135,10 +135,21 @@ BYTECODE="$(find "$ROOT" \( -type d -name '__pycache__' \) -o \( -type f -name '
 ok "no __pycache__/*.pyc"
 
 echo "== webui =="
-tar -tJf "$ROOT/webui.tar.xz" > "$TMP/webui.list"
-grep -qx './index.html' "$TMP/webui.list" || fail "webui index.html missing"
-grep -q '^\./assets/' "$TMP/webui.list" || fail "webui assets missing"
-ok "webui.tar.xz"
+[ -f "$ROOT/webui.bz2" ] || fail "webui.bz2 missing"
+[ ! -e "$ROOT/webui" ] || fail "raw webui/ directory must not be in the package"
+[ ! -e "$ROOT/webui.tar.xz" ] || fail "legacy webui.tar.xz must not be in the package"
+[ "$(head -c 3 "$ROOT/webui.bz2")" = "BZh" ] || fail "webui.bz2 is not a bzip2 archive"
+python3 - "$ROOT/webui.bz2" "$TMP/webui.list" <<'PY' || fail "webui archive check failed"
+import sys, tarfile
+with tarfile.open(sys.argv[1], "r:bz2") as tf:
+    names = tf.getnames()
+open(sys.argv[2], "w").write("\n".join(names) + "\n")
+if "index.html" not in names:
+    raise SystemExit("webui index.html missing")
+if not any(n == "assets" or n.startswith("assets/") for n in names):
+    raise SystemExit("webui assets missing")
+PY
+ok "webui.bz2"
 
 echo "== unit =="
 grep -q '^User=clapshot$' "$ROOT/init.d/clapshot.service" || fail "unit User"
